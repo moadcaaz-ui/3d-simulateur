@@ -1,0 +1,992 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulateur de Soufflerie 3D – Aile Optimisée (Modèle Idéal)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  
+  <!-- Three.js r128 & OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      margin: 0;
+      overflow: hidden;
+      background-color: #060911;
+      color: #f8fafc;
+      user-select: none;
+    }
+    .font-mono-tech {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    #canvas-container {
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+      display: block;
+    }
+    canvas#three-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      outline: none;
+    }
+    /* Curseurs élégants */
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      height: 6px;
+      background: #1e293b;
+      border-radius: 999px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #e2c07d;
+      cursor: pointer;
+      border: 2px solid #060911;
+      box-shadow: 0 0 12px rgba(226, 192, 125, 0.8);
+      transition: transform 0.12s ease;
+    }
+    input[type="range"]::-webkit-slider-thumb:hover {
+      transform: scale(1.16);
+    }
+    input[type="range"].sky-slider::-webkit-slider-thumb {
+      background: #38bdf8;
+      box-shadow: 0 0 12px rgba(56, 189, 248, 0.8);
+    }
+    /* Fraction verticale pure en CSS */
+    .frac {
+      display: inline-flex;
+      flex-direction: column;
+      align-items: center;
+      vertical-align: middle;
+      margin: 0 3px;
+      line-height: 1.05;
+    }
+    .frac-num {
+      border-bottom: 1.5px solid currentColor;
+      padding: 0 4px 1px 4px;
+    }
+    .frac-den {
+      padding: 1px 4px 0 4px;
+    }
+    .panel-scroll::-webkit-scrollbar {
+      width: 4px;
+    }
+    .panel-scroll::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 4px;
+    }
+  </style>
+</head>
+<body>
+
+  <div id="canvas-container">
+    <!-- EN-TÊTE MINIMALISTE : TITRE & CAMÉRAS -->
+    <header class="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+      <div class="bg-slate-950/88 backdrop-blur-xl border border-amber-400/35 rounded-2xl px-4 py-2.5 shadow-2xl pointer-events-auto flex items-center gap-3">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-300/30 to-slate-400/20 border border-amber-300/50 flex items-center justify-center">
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-300"></span>
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-xs sm:text-sm font-bold tracking-tight text-white">Aile Optimisée — Modèle Idéal 3D</h1>
+            <span class="hidden sm:inline-block text-[10px] font-mono-tech px-2 py-0.5 rounded bg-amber-400/15 text-amber-200 border border-amber-400/30">Synthèse Collège Ahuntsic</span>
+          </div>
+          <p class="text-[10px] sm:text-[11px] text-slate-400">
+            Finition Or Champagne & Titane Satiné • Profil cambré continu • Winglet anti-tourbillons
+          </p>
+        </div>
+      </div>
+
+      <!-- Boutons Caméra Rapide -->
+      <div class="bg-slate-950/88 backdrop-blur-xl border border-slate-800 rounded-2xl p-1.5 shadow-xl pointer-events-auto flex items-center gap-1">
+        <button data-cam="perspective" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-400/20 text-amber-200 border border-amber-400/50 transition cursor-pointer">Perspective</button>
+        <button data-cam="profile" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800 transition cursor-pointer">Profil</button>
+        <button data-cam="top" class="cam-btn px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800 transition cursor-pointer">Dessus</button>
+      </div>
+    </header>
+
+    <!-- LÉGENDE DISCRÈTE EN BAS À GAUCHE -->
+    <div class="hidden sm:flex flex-col gap-1.5 absolute bottom-4 left-4 z-10 bg-slate-950/80 backdrop-blur-md border border-slate-800/90 rounded-xl px-3.5 py-2.5 text-[11px] text-slate-300 pointer-events-none">
+      <div class="font-semibold text-amber-200">Optimisations intégrées :</div>
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span> Dessus de l'aile (Air rapide, P↓)</span>
+        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-300"></span> Dessous de l'aile (Air lent, P↑)</span>
+        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-400"></span> Portance L</span>
+      </div>
+    </div>
+
+    <!-- BOUTON MOBILE POUR OUVRIR LE PANNEAU -->
+    <button id="mobile-open-btn" class="md:hidden fixed bottom-4 right-4 z-30 bg-amber-400 text-slate-950 font-bold text-xs px-4 py-2.5 rounded-full shadow-xl">
+      Soufflerie & Bernoulli
+    </button>
+
+    <!-- PANNEAU LATÉRAL DROIT : ÉPURÉ, CLAIR & DYNAMIQUE -->
+    <aside id="control-panel" class="fixed md:absolute bottom-0 md:bottom-auto md:top-20 right-0 md:right-4 w-full md:w-[355px] max-h-[85vh] md:max-h-[calc(100vh-96px)] overflow-y-auto panel-scroll z-20 bg-slate-950/90 backdrop-blur-xl border-t md:border border-slate-800/95 rounded-t-3xl md:rounded-2xl p-4 shadow-2xl transition-transform duration-300 translate-y-full md:translate-y-0 space-y-3.5">
+      
+      <div class="flex items-center justify-between md:hidden pb-1.5 border-b border-slate-800">
+        <span class="text-xs font-bold uppercase tracking-wider text-amber-200">Banc d'Essai — Aile Idéale</span>
+        <button id="mobile-close-btn" class="text-slate-400 hover:text-white px-2 py-0.5 text-sm">✕</button>
+      </div>
+
+      <!-- 1. GRAND VOYANT DE VERDICT EN DIRECT -->
+      <div id="verdict-card" class="rounded-xl p-3 border-2 border-emerald-400/80 bg-emerald-950/85 text-center transition-all duration-200">
+        <div id="verdict-title" class="text-sm font-extrabold tracking-wide text-emerald-300">
+          DÉCOLLAGE VALIDÉ (L &gt; mg)
+        </div>
+        <div id="verdict-sub" class="text-[11px] font-mono-tech text-emerald-100/90 mt-0.5">
+          Élévation pivot : +16.4° • L (0.52 N) &gt; mg (0.31 N)
+        </div>
+      </div>
+
+      <!-- 2. DEUX CURSEURS PRINCIPAUX + 3 BOUTONS DE TEST RAPIDE -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3.5 space-y-3.5">
+        <!-- Vitesse de l'air v -->
+        <div>
+          <div class="flex justify-between items-center mb-1.5">
+            <label for="slider-v" class="text-xs font-semibold text-slate-200">Vitesse de l'air (v)</label>
+            <span id="val-v" class="text-xs font-bold font-mono-tech text-sky-400 bg-slate-950 px-2.5 py-0.5 rounded-md border border-sky-500/30">4.0 m/s</span>
+          </div>
+          <input id="slider-v" type="range" min="0" max="10" value="4.0" step="0.1" class="w-full sky-slider" />
+        </div>
+
+        <!-- Angle d'attaque α -->
+        <div>
+          <div class="flex justify-between items-center mb-1.5">
+            <label for="slider-alpha" class="text-xs font-semibold text-slate-200">Angle d'attaque (α)</label>
+            <span id="val-alpha" class="text-xs font-bold font-mono-tech text-amber-300 bg-slate-950 px-2.5 py-0.5 rounded-md border border-amber-400/30">+6°</span>
+          </div>
+          <input id="slider-alpha" type="range" min="-5" max="25" value="6" step="1" class="w-full" />
+        </div>
+
+        <!-- 3 Boutons de Test Rapide -->
+        <div class="grid grid-cols-1 gap-1.5 pt-0.5">
+          <button data-preset="low" class="preset-btn py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-slate-950 hover:bg-amber-400/15 text-amber-200 border border-amber-400/35 transition cursor-pointer text-left flex justify-between items-center">
+            <span>Test basse vitesse</span>
+            <span class="font-mono-tech text-[10px] text-amber-300">2,8 m/s – 12°</span>
+          </button>
+          <button data-preset="cruise" class="preset-btn py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-slate-950 hover:bg-sky-400/15 text-sky-200 border border-sky-400/35 transition cursor-pointer text-left flex justify-between items-center">
+            <span>Croisière optimale</span>
+            <span class="font-mono-tech text-[10px] text-sky-300">4,0 m/s – 6°</span>
+          </button>
+          <button data-preset="rest" class="preset-btn py-1.5 px-2.5 rounded-lg text-[11px] font-medium bg-slate-950 hover:bg-slate-800 text-slate-300 border border-slate-700 transition cursor-pointer text-left flex justify-between items-center">
+            <span>Repos (soufflerie arrêtée)</span>
+            <span class="font-mono-tech text-[10px] text-slate-400">0,0 m/s – 0°</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 3. ÉQUATION DE BERNOULLI DYNAMIQUE (FRACTIONS VERTICALES) -->
+      <div class="bg-gradient-to-b from-slate-900 to-slate-950 border border-amber-400/30 rounded-xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-amber-300">Équation de Bernoulli</span>
+          <span class="text-[10px] font-mono-tech text-slate-400">ρ = 1,225 kg/m³</span>
+        </div>
+
+        <!-- Équation centrée avec fraction verticale -->
+        <div class="bg-slate-950 border border-slate-800 rounded-lg py-2.5 px-2 text-center font-mono-tech text-xs text-white">
+          P + <span class="frac"><span class="frac-num">1</span><span class="frac-den">2</span></span> × ρ × v² + ρ × g × y = constante
+        </div>
+
+        <!-- Vitesses dessus / dessous -->
+        <div class="grid grid-cols-2 gap-2 font-mono-tech text-xs">
+          <div class="bg-cyan-950/40 border border-cyan-800/50 rounded-lg p-2">
+            <div class="text-[10px] text-cyan-300">Dessus de l'aile</div>
+            <div id="bern-v-top" class="font-bold text-white mt-0.5">4.58 m/s</div>
+          </div>
+          <div class="bg-amber-950/40 border border-amber-800/50 rounded-lg p-2">
+            <div class="text-[10px] text-amber-300">Dessous de l'aile</div>
+            <div id="bern-v-bot" class="font-bold text-white mt-0.5">3.48 m/s</div>
+          </div>
+        </div>
+
+        <!-- Différence de pression ΔP et Bilan Portance L vs Poids mg -->
+        <div class="grid grid-cols-2 gap-2 font-mono-tech text-xs">
+          <div class="bg-slate-900 border border-slate-800 rounded-lg p-2 text-center">
+            <div class="text-[10px] text-slate-400">Différence ΔP</div>
+            <div id="bern-dp" class="font-bold text-sky-400 mt-0.5">+5.43 Pa</div>
+          </div>
+          <div class="bg-slate-900 border border-slate-800 rounded-lg p-2 text-center">
+            <div class="text-[10px] text-slate-400">Portance L / Poids mg</div>
+            <div id="bern-forces" class="font-bold text-emerald-400 mt-0.5">0.52 / 0.31 N</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. OPTIONS VISUELLES & EXPORTATION .STL -->
+      <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-3 space-y-2.5">
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-xray" class="py-2 px-2.5 rounded-xl text-[11px] font-semibold bg-slate-950 hover:bg-slate-800 text-slate-200 border border-slate-700 transition cursor-pointer flex items-center justify-center gap-1.5">
+            🔍 Mode Rayons X
+          </button>
+          <button id="btn-airflow" class="py-2 px-2.5 rounded-xl text-[11px] font-semibold bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 transition cursor-pointer flex items-center justify-center gap-1.5">
+            💨 Filets d'air
+          </button>
+        </div>
+
+        <button id="btn-export-stl" class="w-full py-2.5 px-3 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-400 to-yellow-500 hover:from-amber-300 hover:to-yellow-400 text-slate-950 shadow-lg transition cursor-pointer flex items-center justify-center gap-2">
+          ⬇ Télécharger modèle 3D (.STL)
+        </button>
+        <div id="export-toast" class="hidden text-[10px] text-center text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 rounded-lg py-1">
+          Fichier aile_optimisee_ideale.stl téléchargé !
+        </div>
+      </div>
+
+    </aside>
+  </div>
+
+  <script>
+    (function () {
+      // =========================================================================
+      // 1. PARAMÈTRES PHYSIQUES DE L'AILE OPTIMISÉE (MODÈLE IDÉAL)
+      // =========================================================================
+      const RHO = 1.225; // Masse volumique de l'air (kg/m³)
+      const G = 9.81;    // Accélération gravitationnelle (m/s²)
+      const SCENE_SCALE = 0.36; // 1 cm = 0.36 unités 3D
+
+      // Géométrie optimisée : allongement élevé (envergure 32 cm, corde moyenne 11.2 cm),
+      // structure allégée en impression 3D / balsa composite (32 g)
+      const IDEAL_WING = {
+        rootChordCm: 13.0,
+        tipChordCm: 9.4,
+        spanCm: 32.0,
+        wingletHeightCm: 2.6,
+        thickRatio: 0.135,
+        camber: 0.056,
+        massG: 32,
+        zeroLiftDeg: -5.2,
+        stallDeg: 24.0,
+        liftEfficiency: 1.58 // Rendement élevé grâce à la surface lisse et aux winglets
+      };
+
+      const state = {
+        v: 4.0,
+        alpha: 6,
+        xray: false,
+        showAirflow: true
+      };
+
+      // =========================================================================
+      // 2. INITIALISATION DE LA SCÈNE THREE.JS (STUDIO SOUFFLERIE ÉLÉGANT)
+      // =========================================================================
+      const container = document.getElementById('canvas-container');
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x060911);
+      scene.fog = new THREE.FogExp2(0x060911, 0.012);
+
+      const camera = new THREE.PerspectiveCamera(39, window.innerWidth / window.innerHeight, 0.1, 500);
+      camera.position.set(-14.5, 6.8, 17.5);
+
+      const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.22;
+      renderer.domElement.id = 'three-canvas';
+      container.insertBefore(renderer.domElement, container.firstChild);
+
+      const controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.target.set(0.5, 0.8, 3.6);
+      controls.minDistance = 6;
+      controls.maxDistance = 48;
+
+      // Éclairage Studio mettant en valeur les reflets dorés et titane satiné
+      scene.add(new THREE.AmbientLight(0xffffff, 0.65));
+
+      const keyLight = new THREE.DirectionalLight(0xfff6e5, 2.1);
+      keyLight.position.set(-10, 24, 15);
+      keyLight.castShadow = true;
+      keyLight.shadow.mapSize.width = 2048;
+      keyLight.shadow.mapSize.height = 2048;
+      keyLight.shadow.camera.near = 1;
+      keyLight.shadow.camera.far = 60;
+      const d = 17;
+      keyLight.shadow.camera.left = -d;
+      keyLight.shadow.camera.right = d;
+      keyLight.shadow.camera.top = d;
+      keyLight.shadow.camera.bottom = -d;
+      scene.add(keyLight);
+
+      const coolRimLight = new THREE.DirectionalLight(0x93c5fd, 1.15);
+      coolRimLight.position.set(16, 10, -14);
+      scene.add(coolRimLight);
+
+      const bottomBounceLight = new THREE.DirectionalLight(0xfde68a, 0.55);
+      bottomBounceLight.position.set(0, -14, 10);
+      scene.add(bottomBounceLight);
+
+      // Sol de soufflerie épuré
+      const floorGrid = new THREE.GridHelper(38, 38, 0x334155, 0x131c2e);
+      floorGrid.position.y = -4.2;
+      scene.add(floorGrid);
+
+      // =========================================================================
+      // 3. TEXTURES PROCÉDURALES HAUT DE GAMME (OR CHAMPAGNE BROSSÉ & TITANE)
+      // =========================================================================
+      function createBrushedChampagneGoldTexture() {
+        const size = 512;
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+
+        // Dégradé métallique or champagne / gris titane chaud
+        const grad = ctx.createLinearGradient(0, 0, size, size);
+        grad.addColorStop(0.0, '#d8be8a');
+        grad.addColorStop(0.35, '#cbb589');
+        grad.addColorStop(0.65, '#dfd0ae');
+        grad.addColorStop(1.0, '#bfa678');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, size, size);
+
+        // Micro-brossage satiné le long de l'écoulement
+        for (let i = 0; i < 1400; i++) {
+          const y = Math.random() * size;
+          const x = Math.random() * size;
+          const len = 30 + Math.random() * 110;
+          ctx.fillStyle = Math.random() > 0.5 ? 'rgba(255, 250, 235, 0.08)' : 'rgba(90, 78, 56, 0.07)';
+          ctx.fillRect(x, y, len, 1);
+        }
+
+        const tex = new THREE.CanvasTexture(canvas);
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.RepeatWrapping;
+        tex.anisotropy = 8;
+        return tex;
+      }
+
+      const champagneGoldTex = createBrushedChampagneGoldTexture();
+
+      // Matériau principal : Or Champagne Satiné (nuance or-gris titane élégante)
+      const champagneGoldMat = new THREE.MeshPhysicalMaterial({
+        map: champagneGoldTex,
+        color: 0xe6cfa0,
+        metalness: 0.78,
+        roughness: 0.24,
+        clearcoat: 0.85,
+        clearcoatRoughness: 0.14,
+        transparent: true,
+        opacity: 1.0,
+        side: THREE.DoubleSide
+      });
+
+      // Matériau du bord d'attaque et du mât profilé : Titane Gris Satiné
+      const satinTitaniumMat = new THREE.MeshPhysicalMaterial({
+        color: 0x9ca3af,
+        metalness: 0.86,
+        roughness: 0.22,
+        clearcoat: 0.7,
+        side: THREE.DoubleSide
+      });
+
+      // Matériau structure interne allégée (visible en Mode Rayons X)
+      const internalRibMat = new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0x0284c7,
+        emissiveIntensity: 0.35,
+        roughness: 0.4,
+        metalness: 0.5
+      });
+
+      // =========================================================================
+      // 4. TIGE VERTICALE FIXE & CHARNIÈRE DE PIVOTEMENT À L'EMPLANTURE
+      // =========================================================================
+      const PIVOT_Y = 0.4;
+      const PIVOT_Z = -1.2;
+
+      const fixedStandGroup = new THREE.Group();
+      scene.add(fixedStandGroup);
+
+      // Socle massif au sol
+      const basePlate = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.15, 1.35, 0.32, 32),
+        satinTitaniumMat
+      );
+      basePlate.position.set(0, -4.04, PIVOT_Z);
+      basePlate.receiveShadow = true;
+      fixedStandGroup.add(basePlate);
+
+      // Tige verticale fixe (immobile)
+      const rodHeight = 6.0;
+      const fixedVerticalRod = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.18, 0.20, rodHeight, 24),
+        satinTitaniumMat
+      );
+      fixedVerticalRod.position.set(0, -4.2 + rodHeight / 2, PIVOT_Z);
+      fixedVerticalRod.castShadow = true;
+      fixedStandGroup.add(fixedVerticalRod);
+
+      // Collier fixe et articulation dorée (point pivot)
+      const collar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.32, 0.32, 0.62, 24),
+        satinTitaniumMat
+      );
+      collar.position.set(0, PIVOT_Y, PIVOT_Z);
+      fixedStandGroup.add(collar);
+
+      const hingeBracket = new THREE.Mesh(
+        new THREE.BoxGeometry(0.30, 0.30, 0.42),
+        satinTitaniumMat
+      );
+      hingeBracket.position.set(0, PIVOT_Y, PIVOT_Z + 0.12);
+      fixedStandGroup.add(hingeBracket);
+
+      const pivotPin = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.15, 0.88, 20),
+        champagneGoldMat
+      );
+      pivotPin.rotation.z = Math.PI / 2;
+      pivotPin.position.set(0, PIVOT_Y, PIVOT_Z + 0.22);
+      fixedStandGroup.add(pivotPin);
+
+      // =========================================================================
+      // 5. CONSTRUCTION GÉOMÉTRIQUE DE L'AILE OPTIMISÉE (HORIZONTALE + WINGLET)
+      // =========================================================================
+      const pivotJointGroup = new THREE.Group();
+      pivotJointGroup.position.set(0, PIVOT_Y, PIVOT_Z + 0.22);
+      scene.add(pivotJointGroup);
+
+      const pitchGroup = new THREE.Group();
+      pivotJointGroup.add(pitchGroup);
+
+      const wingAssembly = new THREE.Group();
+      pitchGroup.add(wingAssembly);
+
+      // Flèche verte de Portance L (+Y)
+      const liftArrow = new THREE.ArrowHelper(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0.4, 0.2, 5.5), 2.8, 0x10b981, 0.55, 0.32);
+      pivotJointGroup.add(liftArrow);
+
+      function getOptimizedAirfoilPoint(u, chord, thickRatio, camber, side) {
+        u = Math.max(0, Math.min(1, u));
+        const x = u * chord;
+        // Épaisseur laminaire optimisée (NACA 4 chiffres modifié à bord d'attaque fin)
+        const yt = 5 * thickRatio * chord * (
+          0.2969 * Math.sqrt(u) -
+          0.1260 * u -
+          0.3516 * u * u +
+          0.2843 * u * u * u -
+          0.1015 * u * u * u * u
+        );
+        const halfY = Math.max(0.003 * chord, yt);
+
+        // Cambrure asymétrique continue sans fente
+        const p = 0.40;
+        const yc = u < p
+          ? (camber / (p * p)) * (2 * p * u - u * u)
+          : (camber / ((1 - p) * (1 - p))) * ((1 - 2 * p) + 2 * p * u - u * u);
+        const yCamber = yc * chord;
+
+        const y = side === 'upper' ? (yCamber + halfY) : (yCamber - halfY);
+        return { x, y };
+      }
+
+      function buildOptimizedWingMesh() {
+        const rootChord = IDEAL_WING.rootChordCm * SCENE_SCALE;
+        const tipChord = IDEAL_WING.tipChordCm * SCENE_SCALE;
+        const span = IDEAL_WING.spanCm * SCENE_SCALE;
+        const wingletH = IDEAL_WING.wingletHeightCm * SCENE_SCALE;
+        const rootOffsetZ = 0.55;
+        const leX = -0.25 * rootChord;
+
+        // 1. Mât de liaison profilé en goutte d'eau (remplace la tige ronde pour réduire la traînée)
+        const strutShape = new THREE.Shape();
+        const sChord = 1.1;
+        const sThick = 0.26;
+        for (let i = 0; i <= 24; i++) {
+          const u = i / 24;
+          const pt = getOptimizedAirfoilPoint(u, sChord, sThick, 0, 'upper');
+          if (i === 0) strutShape.moveTo(-0.25 + pt.x, pt.y);
+          else strutShape.lineTo(-0.25 + pt.x, pt.y);
+        }
+        for (let i = 24; i >= 0; i--) {
+          const u = i / 24;
+          const pt = getOptimizedAirfoilPoint(u, sChord, sThick, 0, 'lower');
+          strutShape.lineTo(-0.25 + pt.x, pt.y);
+        }
+        strutShape.closePath();
+
+        const strutGeo = new THREE.ExtrudeGeometry(strutShape, { depth: rootOffsetZ + 0.3, bevelEnabled: false });
+        const strutMesh = new THREE.Mesh(strutGeo, satinTitaniumMat);
+        strutMesh.position.set(0, 0, 0);
+        wingAssembly.add(strutMesh);
+
+        // 2. Corps principal de l'aile effilée + Winglet marginal relevé en douceur
+        const profileSamples = 64;
+        const spanSamples = 32;
+        const contour = [];
+        for (let i = 0; i <= profileSamples; i++) contour.push({ u: 1 - i / profileSamples, side: 'upper' });
+        for (let i = 1; i <= profileSamples; i++) contour.push({ u: i / profileSamples, side: 'lower' });
+
+        const positions = [];
+        const uvs = [];
+        const indices = [];
+        const ringLen = contour.length;
+
+        for (let j = 0; j <= spanSamples; j++) {
+          const tSpan = j / spanSamples;
+          let z = rootOffsetZ + tSpan * span;
+          let yLiftTip = 0;
+          let xSweep = 0.35 * tSpan; // Légère flèche arrière aérodynamique
+
+          // Transition douce vers le winglet sur les derniers 14% de l'envergure
+          if (tSpan > 0.86) {
+            const wT = (tSpan - 0.86) / 0.14;
+            const bendAngle = wT * THREE.MathUtils.degToRad(58);
+            yLiftTip = wingletH * (1 - Math.cos(bendAngle));
+            z = rootOffsetZ + 0.86 * span + (0.14 * span) * Math.cos(bendAngle * 0.65);
+            xSweep += 0.45 * wT;
+          }
+
+          const localChord = rootChord + (tipChord - rootChord) * tSpan;
+
+          for (let i = 0; i < ringLen; i++) {
+            const { u, side } = contour[i];
+            const pt = getOptimizedAirfoilPoint(u, localChord, IDEAL_WING.thickRatio, IDEAL_WING.camber, side);
+            positions.push(leX + xSweep + pt.x, pt.y + yLiftTip, z);
+            uvs.push(u, tSpan);
+          }
+        }
+
+        for (let j = 0; j < spanSamples; j++) {
+          for (let i = 0; i < ringLen - 1; i++) {
+            const a = j * ringLen + i;
+            const b = (j + 1) * ringLen + i;
+            const c = (j + 1) * ringLen + (i + 1);
+            const d = j * ringLen + (i + 1);
+            indices.push(a, d, b);
+            indices.push(b, d, c);
+          }
+        }
+
+        const wingGeo = new THREE.BufferGeometry();
+        wingGeo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        wingGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+        wingGeo.setIndex(indices);
+        wingGeo.computeVertexNormals();
+
+        const wingMesh = new THREE.Mesh(wingGeo, champagneGoldMat);
+        wingMesh.castShadow = true;
+        wingMesh.receiveShadow = true;
+        wingAssembly.add(wingMesh);
+
+        // 3. Nervures internes allégées et longeron titane (visibles en Mode Rayons X)
+        const numRibs = 7;
+        for (let r = 0; r < numRibs; r++) {
+          const tSpan = (r / (numRibs - 1)) * 0.85;
+          const z = rootOffsetZ + tSpan * span;
+          const xSweep = 0.35 * tSpan;
+          const localChord = (rootChord + (tipChord - rootChord) * tSpan) * 0.97;
+
+          const ribShape = new THREE.Shape();
+          for (let i = 0; i <= 40; i++) {
+            const pt = getOptimizedAirfoilPoint(i / 40, localChord, IDEAL_WING.thickRatio, IDEAL_WING.camber, 'upper');
+            if (i === 0) ribShape.moveTo(leX + xSweep + pt.x, pt.y);
+            else ribShape.lineTo(leX + xSweep + pt.x, pt.y);
+          }
+          for (let i = 40; i >= 0; i--) {
+            const pt = getOptimizedAirfoilPoint(i / 40, localChord, IDEAL_WING.thickRatio, IDEAL_WING.camber, 'lower');
+            ribShape.lineTo(leX + xSweep + pt.x, pt.y);
+          }
+          ribShape.closePath();
+
+          // Trou d'allègement circulaire au centre de la nervure
+          const hole = new THREE.Path();
+          hole.absarc(leX + xSweep + localChord * 0.42, 0.06, localChord * 0.045, 0, Math.PI * 2, true);
+          ribShape.holes.push(hole);
+
+          const ribGeo = new THREE.ExtrudeGeometry(ribShape, { depth: 0.05, bevelEnabled: false });
+          const ribMesh = new THREE.Mesh(ribGeo, r === 0 ? satinTitaniumMat : internalRibMat);
+          ribMesh.position.z = z;
+          wingAssembly.add(ribMesh);
+        }
+
+        // Longeron tubulaire en titane traversant l'aile
+        const sparLen = span * 0.86;
+        const spar = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.11, 0.07, sparLen, 18),
+          satinTitaniumMat
+        );
+        spar.rotation.x = Math.PI / 2;
+        spar.rotation.y = Math.atan2(0.35 * 0.86, sparLen);
+        spar.position.set(leX + 0.30 * rootChord + 0.15, 0.08, rootOffsetZ + sparLen * 0.5);
+        wingAssembly.add(spar);
+
+        // Centrer la flèche de portance et la caméra
+        const midZ = rootOffsetZ + span * 0.48;
+        liftArrow.position.set(0.3, 0.22, midZ);
+        controls.target.set(0.5, PIVOT_Y + 0.4, PIVOT_Z + midZ * 0.72);
+      }
+
+      buildOptimizedWingMesh();
+
+      // =========================================================================
+      // 6. FILETS D'AIR BERNOULLI (DESSUS RAPIDE CYAN VS DESSOUS LENT OR)
+      // =========================================================================
+      const airflowGroup = new THREE.Group();
+      scene.add(airflowGroup);
+
+      const flowParticles = [];
+      const zStations = [1.0, 3.2, 5.4, 7.6, 9.6];
+
+      zStations.forEach((zPos) => {
+        [true, false].forEach((isUpper) => {
+          const pts = [];
+          const steps = 34;
+          for (let i = 0; i <= steps; i++) {
+            const t = i / steps;
+            const x = -5.8 + t * 13.5;
+            const bump = Math.exp(-Math.pow((x - 0.6) / 2.4, 2));
+            const y = PIVOT_Y + (isUpper ? (0.45 + 0.58 * bump) : (-0.42 - 0.30 * bump));
+            pts.push(new THREE.Vector3(x, y, zPos));
+          }
+          const curve = new THREE.CatmullRomCurve3(pts);
+          const lineGeo = new THREE.BufferGeometry().setFromPoints(curve.getPoints(50));
+          const lineMat = new THREE.LineBasicMaterial({
+            color: isUpper ? 0x22d3ee : 0xfbbf24,
+            transparent: true,
+            opacity: 0.35
+          });
+          airflowGroup.add(new THREE.Line(lineGeo, lineMat));
+
+          for (let p = 0; p < 2; p++) {
+            const sphere = new THREE.Mesh(
+              new THREE.SphereGeometry(0.085, 8, 8),
+              new THREE.MeshBasicMaterial({ color: isUpper ? 0x67e8f9 : 0xfde68a })
+            );
+            airflowGroup.add(sphere);
+            flowParticles.push({
+              curve,
+              mesh: sphere,
+              isUpper,
+              zPos,
+              progress: (p * 0.5 + Math.random() * 0.25) % 1.0
+            });
+          }
+        });
+      });
+
+      // =========================================================================
+      // 7. CALCULS D'ÉQUATION DE BERNOULLI & DYNAMIQUE DE DÉCOLLAGE
+      // =========================================================================
+      let liftN = 0;
+      let weightN = 0;
+      let isStalled = false;
+      let targetPivotAngleRad = 0;
+
+      function updateSimulation() {
+        const v = state.v;
+        const alpha = state.alpha;
+
+        const spanM = IDEAL_WING.spanCm / 100;
+        const meanChordM = 0.5 * (IDEAL_WING.rootChordCm + IDEAL_WING.tipChordCm) / 100;
+        const areaM2 = spanM * meanChordM;
+        const ar = spanM / meanChordM;
+
+        // Coefficient de portance optimisé (allongement élevé + cambrure continue)
+        const effAlphaRad = THREE.MathUtils.degToRad(alpha - IDEAL_WING.zeroLiftDeg);
+        const slope = (2 * Math.PI) / (1 + 2 / ar);
+        let cl = slope * effAlphaRad * IDEAL_WING.liftEfficiency;
+
+        isStalled = Math.abs(alpha) > IDEAL_WING.stallDeg;
+        if (isStalled) {
+          const peakCl = slope * THREE.MathUtils.degToRad(IDEAL_WING.stallDeg - IDEAL_WING.zeroLiftDeg) * IDEAL_WING.liftEfficiency;
+          cl = Math.sign(cl || 1) * peakCl * 0.52;
+        }
+
+        // Équation de Bernoulli : ΔP = ½·ρ·(v_dessus² - v_dessous²) = ½·ρ·v²·CL
+        const q = 0.5 * RHO * v * v;
+        const deltaP = q * cl;
+
+        const speedFactor = Math.max(-0.35, Math.min(0.68, cl * 0.23));
+        const vTop = v * Math.sqrt(Math.max(0.05, 1 + speedFactor));
+        const vBot = v * Math.sqrt(Math.max(0.05, 1 + speedFactor - cl));
+
+        liftN = deltaP * areaM2;
+        weightN = (IDEAL_WING.massG / 1000) * G;
+
+        // Mise à jour en direct dans le panneau Bernoulli
+        document.getElementById('bern-v-top').textContent = `${vTop.toFixed(2)} m/s`;
+        document.getElementById('bern-v-bot').textContent = `${vBot.toFixed(2)} m/s`;
+        document.getElementById('bern-dp').textContent = `${deltaP >= 0 ? '+' : ''}${deltaP.toFixed(2)} Pa`;
+        document.getElementById('bern-forces').textContent = `${liftN.toFixed(2)} / ${weightN.toFixed(2)} N`;
+
+        // Inclinaison de l'angle d'attaque α
+        pitchGroup.rotation.z = THREE.MathUtils.degToRad(-alpha);
+
+        // Élévation autour du point pivot fixe sur la tige
+        const netRatio = weightN > 0 ? (liftN - weightN) / weightN : 0;
+        let elevDeg = 0;
+
+        if (isStalled && v > 1.5) {
+          elevDeg = -4.5;
+        } else if (liftN < weightN) {
+          elevDeg = -6.0 * (1 - Math.max(0, liftN / weightN));
+        } else {
+          elevDeg = Math.min(28.0, netRatio * 22.0);
+        }
+
+        targetPivotAngleRad = THREE.MathUtils.degToRad(-elevDeg);
+
+        // Flèche verte de portance
+        const liftLen = Math.min(4.8, Math.max(0.25, Math.abs(liftN) * 4.5));
+        liftArrow.setDirection(new THREE.Vector3(0, liftN >= 0 ? 1 : -1, 0));
+        liftArrow.setLength(liftLen, 0.5, 0.3);
+
+        // Voyant de verdict
+        const card = document.getElementById('verdict-card');
+        const title = document.getElementById('verdict-title');
+        const sub = document.getElementById('verdict-sub');
+
+        if (isStalled && v > 1.5) {
+          card.className = 'rounded-xl p-3 border-2 border-amber-500 bg-amber-950/88 text-center transition-all';
+          title.className = 'text-sm font-extrabold tracking-wide text-amber-300';
+          title.textContent = 'DÉCROCHAGE (Angle trop élevé)';
+          sub.className = 'text-[11px] font-mono-tech text-amber-200/85 mt-0.5';
+          sub.textContent = `Décollement sur le dessus • L = ${liftN.toFixed(2)} N < mg = ${weightN.toFixed(2)} N`;
+        } else if (liftN >= weightN && v > 0.2) {
+          card.className = 'rounded-xl p-3 border-2 border-emerald-400 bg-emerald-950/88 text-center transition-all';
+          title.className = 'text-sm font-extrabold tracking-wide text-emerald-300';
+          title.textContent = 'DÉCOLLAGE VALIDÉ (L > mg)';
+          sub.className = 'text-[11px] font-mono-tech text-emerald-100/90 mt-0.5';
+          sub.textContent = `Élévation pivot : +${elevDeg.toFixed(1)}° • L (${liftN.toFixed(2)} N) > mg (${weightN.toFixed(2)} N)`;
+        } else {
+          card.className = 'rounded-xl p-3 border-2 border-slate-700 bg-slate-900/90 text-center transition-all';
+          title.className = 'text-sm font-extrabold tracking-wide text-slate-300';
+          title.textContent = 'AU SOL (L < mg)';
+          sub.className = 'text-[11px] font-mono-tech text-slate-400 mt-0.5';
+          sub.textContent = `Angle pivot : ${elevDeg.toFixed(1)}° • L (${liftN.toFixed(2)} N) < mg (${weightN.toFixed(2)} N)`;
+        }
+      }
+
+      // =========================================================================
+      // 8. CONTRÔLES INTERFACE, RAYONS X, CAMÉRAS & EXPORT .STL
+      // =========================================================================
+      function applyPreset(v, alpha) {
+        state.v = v;
+        state.alpha = alpha;
+        document.getElementById('slider-v').value = v;
+        document.getElementById('val-v').textContent = `${v.toFixed(1)} m/s`;
+        document.getElementById('slider-alpha').value = alpha;
+        document.getElementById('val-alpha').textContent = `${alpha > 0 ? '+' : ''}${alpha}°`;
+        updateSimulation();
+      }
+
+      document.getElementById('slider-v').addEventListener('input', (e) => {
+        state.v = parseFloat(e.target.value);
+        document.getElementById('val-v').textContent = `${state.v.toFixed(1)} m/s`;
+        updateSimulation();
+      });
+
+      document.getElementById('slider-alpha').addEventListener('input', (e) => {
+        state.alpha = parseFloat(e.target.value);
+        document.getElementById('val-alpha').textContent = `${state.alpha > 0 ? '+' : ''}${state.alpha}°`;
+        updateSimulation();
+      });
+
+      document.querySelectorAll('.preset-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const p = btn.getAttribute('data-preset');
+          if (p === 'low') applyPreset(2.8, 12);
+          else if (p === 'cruise') applyPreset(4.0, 6);
+          else applyPreset(0.0, 0);
+        });
+      });
+
+      // Mode Rayons X (pour admirer les nervures allégées et le longeron en titane)
+      const xrayBtn = document.getElementById('btn-xray');
+      xrayBtn.addEventListener('click', () => {
+        state.xray = !state.xray;
+        champagneGoldMat.opacity = state.xray ? 0.32 : 1.0;
+        champagneGoldMat.depthWrite = !state.xray;
+        if (state.xray) {
+          xrayBtn.className = 'py-2 px-2.5 rounded-xl text-[11px] font-semibold bg-amber-400/25 text-amber-200 border border-amber-400/60 transition cursor-pointer flex items-center justify-center gap-1.5';
+        } else {
+          xrayBtn.className = 'py-2 px-2.5 rounded-xl text-[11px] font-semibold bg-slate-950 hover:bg-slate-800 text-slate-200 border border-slate-700 transition cursor-pointer flex items-center justify-center gap-1.5';
+        }
+      });
+
+      // Bouton Filets d'air Bernoulli
+      const airflowBtn = document.getElementById('btn-airflow');
+      airflowBtn.addEventListener('click', () => {
+        state.showAirflow = !state.showAirflow;
+        airflowGroup.visible = state.showAirflow;
+        if (state.showAirflow) {
+          airflowBtn.className = 'py-2 px-2.5 rounded-xl text-[11px] font-semibold bg-cyan-500/20 text-cyan-200 border border-cyan-400/50 transition cursor-pointer flex items-center justify-center gap-1.5';
+        } else {
+          airflowBtn.className = 'py-2 px-2.5 rounded-xl text-[11px] font-semibold bg-slate-950 hover:bg-slate-800 text-slate-400 border border-slate-700 transition cursor-pointer flex items-center justify-center gap-1.5';
+        }
+      });
+
+      // Caméras rapides
+      function moveCameraSmooth(pos, target) {
+        const startPos = camera.position.clone();
+        const startTarget = controls.target.clone();
+        let t = 0;
+        function step() {
+          t += 0.08;
+          if (t >= 1) {
+            camera.position.copy(pos);
+            controls.target.copy(target);
+            controls.update();
+            return;
+          }
+          const ease = 1 - Math.pow(1 - t, 3);
+          camera.position.lerpVectors(startPos, pos, ease);
+          controls.target.lerpVectors(startTarget, target, ease);
+          controls.update();
+          requestAnimationFrame(step);
+        }
+        step();
+      }
+
+      document.querySelectorAll('.cam-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.cam-btn').forEach((b) => {
+            b.className = 'cam-btn px-3 py-1.5 rounded-xl text-xs font-medium text-slate-300 hover:bg-slate-800 transition cursor-pointer';
+          });
+          btn.className = 'cam-btn px-3 py-1.5 rounded-xl text-xs font-semibold bg-amber-400/20 text-amber-200 border border-amber-400/50 transition cursor-pointer';
+
+          const view = btn.getAttribute('data-cam');
+          if (view === 'perspective') moveCameraSmooth(new THREE.Vector3(-14.5, 6.8, 17.5), new THREE.Vector3(0.5, 0.8, 3.6));
+          else if (view === 'profile') moveCameraSmooth(new THREE.Vector3(0.5, 1.0, 21.5), new THREE.Vector3(0.5, 0.8, 4.2));
+          else if (view === 'top') moveCameraSmooth(new THREE.Vector3(0.5, 22.0, 4.5), new THREE.Vector3(0.5, 0.4, 4.2));
+        });
+      });
+
+      // Exportation .STL prête pour l'impression 3D (échelle réelle en millimètres)
+      document.getElementById('btn-export-stl').addEventListener('click', () => {
+        const mmFactor = 10 / SCENE_SCALE;
+        const exportRoot = new THREE.Group();
+        const wingClone = wingAssembly.clone(true);
+        wingClone.scale.set(mmFactor, mmFactor, mmFactor);
+        exportRoot.add(wingClone);
+        exportRoot.updateMatrixWorld(true);
+
+        const triangles = [];
+        const vA = new THREE.Vector3(), vB = new THREE.Vector3(), vC = new THREE.Vector3();
+        const cb = new THREE.Vector3(), ab = new THREE.Vector3();
+
+        exportRoot.traverse((child) => {
+          if (!child.isMesh || !child.geometry) return;
+          const pos = child.geometry.attributes.position;
+          const idx = child.geometry.index;
+          const mat = child.matrixWorld;
+          const count = idx ? idx.count : pos.count;
+          for (let i = 0; i < count; i += 3) {
+            const i0 = idx ? idx.getX(i) : i;
+            const i1 = idx ? idx.getX(i + 1) : i + 1;
+            const i2 = idx ? idx.getX(i + 2) : i + 2;
+            vA.fromBufferAttribute(pos, i0).applyMatrix4(mat);
+            vB.fromBufferAttribute(pos, i1).applyMatrix4(mat);
+            vC.fromBufferAttribute(pos, i2).applyMatrix4(mat);
+            cb.subVectors(vC, vB);
+            ab.subVectors(vA, vB);
+            cb.cross(ab).normalize();
+            triangles.push({ n: cb.clone(), a: vA.clone(), b: vB.clone(), c: vC.clone() });
+          }
+        });
+
+        const buf = new ArrayBuffer(84 + triangles.length * 50);
+        const view = new DataView(buf);
+        view.setUint32(80, triangles.length, true);
+        let offset = 84;
+        triangles.forEach((t) => {
+          view.setFloat32(offset, t.n.x, true); view.setFloat32(offset + 4, t.n.y, true); view.setFloat32(offset + 8, t.n.z, true);
+          view.setFloat32(offset + 12, t.a.x, true); view.setFloat32(offset + 16, t.a.y, true); view.setFloat32(offset + 20, t.a.z, true);
+          view.setFloat32(offset + 24, t.b.x, true); view.setFloat32(offset + 28, t.b.y, true); view.setFloat32(offset + 32, t.b.z, true);
+          view.setFloat32(offset + 36, t.c.x, true); view.setFloat32(offset + 40, t.c.y, true); view.setFloat32(offset + 44, t.c.z, true);
+          offset += 50;
+        });
+
+        const blob = new Blob([buf], { type: 'application/octet-stream' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.style.display = 'none';
+        a.href = url;
+        a.download = 'aile_optimisee_ideale.stl';
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+
+        const toast = document.getElementById('export-toast');
+        toast.classList.remove('hidden');
+        setTimeout(() => toast.classList.add('hidden'), 3000);
+      });
+
+      // Panneau mobile
+      const panel = document.getElementById('control-panel');
+      document.getElementById('mobile-open-btn').addEventListener('click', () => panel.classList.remove('translate-y-full'));
+      document.getElementById('mobile-close-btn').addEventListener('click', () => panel.classList.add('translate-y-full'));
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+
+      // =========================================================================
+      // 9. BOUCLE D'ANIMATION (PIVOT FIXE & FILETS D'AIR BERNOULLI)
+      // =========================================================================
+      updateSimulation();
+
+      const clock = new THREE.Clock();
+      let smoothPivotRotX = 0;
+
+      function animate() {
+        requestAnimationFrame(animate);
+        const dt = clock.getDelta();
+        const elapsed = clock.getElapsedTime();
+
+        // Rotation douce autour du point pivot fixe sur la tige
+        let desiredRotX = targetPivotAngleRad;
+        if (isStalled && state.v > 1.5) {
+          desiredRotX += Math.sin(elapsed * 20) * THREE.MathUtils.degToRad(2.5);
+        }
+        smoothPivotRotX += (desiredRotX - smoothPivotRotX) * 0.08;
+        pivotJointGroup.rotation.x = smoothPivotRotX;
+
+        // Animation des particules d'air (plus rapides sur le dessus de l'aile)
+        if (state.showAirflow && state.v > 0.05) {
+          const baseSpeed = (state.v / 10) * 0.85;
+          flowParticles.forEach((p) => {
+            const bernoulliBoost = p.isUpper && state.alpha > -3 ? 1.36 : 0.86;
+            p.progress = (p.progress + dt * baseSpeed * bernoulliBoost) % 1.0;
+            const pos = p.curve.getPointAt(p.progress);
+            p.mesh.position.copy(pos);
+
+            const armDist = Math.max(0, p.zPos - (PIVOT_Z + 0.22));
+            p.mesh.position.y += Math.sin(-smoothPivotRotX) * armDist;
+
+            if (p.progress > 0.48) {
+              const wake = (p.progress - 0.48) / 0.52;
+              p.mesh.position.y -= Math.sin(THREE.MathUtils.degToRad(state.alpha)) * 1.05 * wake;
+            }
+          });
+        }
+
+        controls.update();
+        renderer.render(scene, camera);
+      }
+
+      window.onload = function () {
+        animate();
+      };
+    })();
+  </script>
+</body>
+</html>
